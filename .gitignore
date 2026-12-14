@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+build/
+dist/
+
+# TABRIX runtime state (created on first launch; never commit user data)
+config/settings.json
+data/*
+!data/README.md
+
+# Model weights are distributed separately via the official TABRIX website.
+# Never commit model files.
+models/*
+!models/README.md
