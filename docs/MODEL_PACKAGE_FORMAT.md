@@ -97,5 +97,45 @@ A runtime implements `tabrix.ai.runtime.base.InferenceBackend`
 (`load()` → `LoadedModel.generate()` with streaming and cancellation) and is
 registered either as a module in `tabrix/ai/runtime/backends/` or via the
 Python entry-point group `tabrix.inference_backends`.
-**This build ships no runtime**, so the assistant shows that inference is
-unavailable even when a valid model is installed. Nothing is simulated.
+If a model's runtime is missing, the assistant says inference is unavailable
+even when a valid model is installed. Nothing is simulated.
+
+### `llama-cpp` — the included runtime (GGUF)
+
+TABRIX includes one runtime adapter: **llama.cpp**, which runs quantised
+**GGUF** model files on the CPU, entirely on the user's computer. It uses the
+optional Python package `llama-cpp-python`:
+
+- The Windows build made by `packaging/build_windows.ps1` (and the GitHub
+  Actions build) includes it when it can be installed.
+- When running from source: `pip install llama-cpp-python` (or
+  `pip install -e .[ai]`). Without it, Settings → AI Models →
+  Compatibility explains that the runtime is not installed.
+
+Suggested sizes (any GGUF chat model with an embedded chat template works;
+the TABRIX team picks and publishes the official ones):
+
+| Edition | Model size | Quantisation | RAM in use |
+|---|---|---|---|
+| Lite | 1–3 B parameters | Q4_K_M | ~1–2.5 GB |
+| Standard | 7–8 B parameters | Q4_K_M | ~5–6 GB |
+
+Example manifest for a Lite package (`model.gguf` next to the manifest):
+
+```json
+{
+  "format": "tabrix-model", "format_version": 1,
+  "id": "tabrix-lite", "name": "TABRIX Lite", "edition": "lite", "version": "1.0.0",
+  "context_length": 4096,
+  "runtime": { "id": "llama-cpp", "min_version": "1.0" },
+  "runtime_options": { "model_file": "model.gguf" },
+  "requirements": { "min_ram_mb": 4096, "cpu_only": true },
+  "files": [ { "path": "model.gguf", "size": 0, "sha256": "…" } ]
+}
+```
+
+`runtime_options` understood by `llama-cpp` (all optional): `model_file`
+(default: the first `.gguf` in `files`), `n_threads`, `n_batch`,
+`n_gpu_layers` (default 0 = CPU only), `chat_format` (default: the template
+stored in the GGUF file), `use_mmap` (default true). The file must start with
+the GGUF signature; anything else is refused with a clear message.

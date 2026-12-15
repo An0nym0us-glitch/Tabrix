@@ -1,10 +1,10 @@
 """The inference runtime interface.
 
-TABRIX deliberately ships **no** inference runtime. A runtime ("backend")
-knows how to load one family of model files (whatever format the TABRIX team
-chooses for its Standard and Lite models) and generate text from them. Adding
-one later means implementing :class:`InferenceBackend` and registering it; no
-other part of the application needs to change.
+A runtime ("backend") knows how to load one family of model files and
+generate text from them. TABRIX includes one adapter, ``llama-cpp`` (GGUF files
+via the optional ``llama-cpp-python`` package). Adding another runtime means
+implementing :class:`InferenceBackend` and registering it; no other part of the
+application needs to change.
 """
 from __future__ import annotations
 

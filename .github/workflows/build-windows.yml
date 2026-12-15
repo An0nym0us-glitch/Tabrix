@@ -1,0 +1,58 @@
+name: Build TABRIX for Windows
+
+on:
+  push:
+    branches: ["main", "master", "claude/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-dev.txt
+
+      - name: Install the optional llama.cpp runtime (CPU)
+        continue-on-error: true
+        run: python -m pip install --only-binary llama-cpp-python llama-cpp-python --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
+
+      - name: Run tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m pytest -q
+
+      - name: Build TABRIX.exe
+        run: pyinstaller packaging/tabrix.spec --noconfirm --clean
+
+      - name: Check the build starts
+        shell: pwsh
+        run: |
+          $env:QT_QPA_PLATFORM = "offscreen"
+          $p = Start-Process dist\TABRIX\TABRIX.exe -PassThru
+          Start-Sleep -Seconds 8
+          if ($p.HasExited) { throw "TABRIX.exe exited early with code $($p.ExitCode)" }
+          Stop-Process -Id $p.Id -Force
+          if ((Get-ChildItem dist\TABRIX\models -Recurse -File -ErrorAction SilentlyContinue).Count -ne 0) {
+            throw "The models folder must be empty in a build"
+          }
+          Remove-Item -Recurse -Force dist\TABRIX\data, dist\TABRIX\models, dist\TABRIX\config -ErrorAction SilentlyContinue
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: TABRIX-windows
+          path: dist/TABRIX
+          if-no-files-found: error
+          retention-days: 30

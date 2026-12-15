@@ -8,8 +8,9 @@ Runtimes are discovered from two places:
 2. Python entry points in the ``tabrix.inference_backends`` group (for
    runtimes installed as separate packages).
 
-This build contains no runtimes, so the registry is empty and the assistant
-reports that inference is unavailable. Nothing is simulated.
+A runtime whose native library is missing still registers but reports itself
+unavailable through ``availability()``; the assistant then says inference is
+unavailable. Nothing is simulated.
 """
 from __future__ import annotations
 
@@ -51,12 +52,15 @@ def discover() -> None:
     _discovered = True
     try:
         from . import backends as pkg
-        for mod in pkgutil.iter_modules(pkg.__path__, pkg.__name__ + "."):
+        # Listed names as well as a package scan: frozen builds cannot always list package contents.
+        names = [f"{pkg.__name__}.{n}" for n in getattr(pkg, "BUNDLED", ())]
+        names += [m.name for m in pkgutil.iter_modules(pkg.__path__, pkg.__name__ + ".") if m.name not in names]
+        for name in names:
             try:
-                importlib.import_module(mod.name)
+                importlib.import_module(name)
             except Exception as exc:  # a broken optional backend must not break the app
-                _discovery_errors.append(f"{mod.name}: {exc}")
-                log.exception("Failed to import inference backend module %s", mod.name)
+                _discovery_errors.append(f"{name}: {exc}")
+                log.exception("Failed to import inference backend module %s", name)
     except ImportError:
         pass
     try:

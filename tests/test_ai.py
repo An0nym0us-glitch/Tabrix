@@ -42,8 +42,8 @@ def manager(tmp_path):
     return m
 
 
-def test_no_runtime_is_bundled():
-    assert [b for b in available_backends() if b.id != "test-runtime"] == []
+def test_only_llama_cpp_runtime_is_bundled():
+    assert sorted(b.id for b in available_backends() if b.id != "test-runtime") == ["llama-cpp"]
 
 
 def test_empty_folders_report_not_installed(manager):

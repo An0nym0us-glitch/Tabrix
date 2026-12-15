@@ -11,6 +11,21 @@ downloads models on its own.
 
 ---
 
+## Get the app
+
+**Option 1 — download a ready-made Windows build.** Every push to this repository builds
+`TABRIX.exe` on GitHub Actions (`.github/workflows/build-windows.yml`):
+
+1. Open the repository on GitHub → **Actions** → **Build TABRIX for Windows**.
+2. Click the newest run with a green tick.
+3. Under **Artifacts**, download **TABRIX-windows** (you must be signed in to GitHub).
+4. Unzip it anywhere you can write to (for example `Documents\TABRIX`) and run `TABRIX.exe`.
+   Windows SmartScreen may warn because the build is not code-signed: choose *More info → Run anyway*.
+
+**Option 2 — run from source** (any OS, below).
+
+**Option 3 — build the `.exe` yourself** on Windows with `packaging\build_windows.ps1` (below).
+
 ## Build and run
 
 Requirements: Python 3.10 or newer (Windows, macOS or Linux).
@@ -35,6 +50,13 @@ python3 -m venv .venv
 
 Open a file directly: `python run_tabrix.py path\to\book.xlsx`.
 
+To enable the local AI runtime when running from source, also install llama.cpp's Python
+bindings (a prebuilt CPU wheel; no compiler needed):
+
+```bash
+pip install llama-cpp-python --only-binary llama-cpp-python --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
+```
+
 ### Run the tests
 
 ```bash
@@ -50,8 +72,9 @@ The UI tests run headless. On Linux without a display, set `QT_QPA_PLATFORM=offs
 powershell -ExecutionPolicy Bypass -File packaging\build_windows.ps1
 ```
 
-This creates a virtual environment, runs the tests and produces `dist\TABRIX\TABRIX.exe`, a folder
-build you can zip or wrap in an installer. On Linux and macOS, use `bash packaging/build_unix.sh`.
+This creates a virtual environment, installs the llama.cpp runtime if a prebuilt wheel fits your
+Python version, runs the tests and produces `dist\TABRIX\TABRIX.exe`, a folder build you can zip or
+wrap in an installer. On Linux and macOS, use `bash packaging/build_unix.sh`.
 The spec file is `packaging/tabrix.spec`. Model weights are never included in a build.
 
 ---
@@ -98,7 +121,7 @@ TABRIX/
 │   ├── ai/                 TABRIX AI — independent of the editor
 │   │   ├── manifest.py     tabrix-model.json package manifest
 │   │   ├── model_manager.py detect, validate, import, remove models
-│   │   ├── runtime/        pluggable inference-backend interface + registry (none bundled)
+│   │   ├── runtime/        pluggable inference-backend interface + registry; llama.cpp (GGUF) adapter
 │   │   ├── assistant.py    conversation service (never simulates replies)
 │   │   ├── context.py      describes the active sheet to a model
 │   │   └── actions.py      validated, confirmable spreadsheet actions proposed by a model
@@ -119,6 +142,7 @@ TABRIX/
 ├── data/                   logs
 ├── docs/                   MODEL_PACKAGE_FORMAT.md, screenshots
 ├── packaging/              PyInstaller spec, build scripts
+├── .github/workflows/      Windows build on GitHub Actions (downloadable TABRIX.exe)
 ├── tests/                  engine, file I/O, AI and headless UI tests
 └── run_tabrix.py
 ```
@@ -209,9 +233,13 @@ Qt or AI. The AI layer reads the engine's data model and applies changes only th
   - insert a suggested formula into the active cell
   - proposed sheet changes are listed and applied only after you click **Apply Changes**, as one
     undo step
+- **Inference runtime:** **llama.cpp** for **GGUF** model files (runtime id `llama-cpp`), running
+  on the CPU on your computer through the optional `llama-cpp-python` package. Without that
+  package, Settings → AI Models → Compatibility says so and the assistant does not run.
+  Details and an example manifest: `docs/MODEL_PACKAGE_FORMAT.md`.
 - **Model loader:** modular. A runtime implements `InferenceBackend` and registers through the
-  `tabrix.inference_backends` entry point (or a module in `tabrix/ai/runtime/backends/`). No
-  model format is hard-coded.
+  `tabrix.inference_backends` entry point (or a module in `tabrix/ai/runtime/backends/`). The
+  manifest names its runtime, so other formats can be added without changing the rest of the app.
 
 ---
 
@@ -219,7 +247,7 @@ Qt or AI. The AI layer reads the engine's data model and applies changes only th
 
 | Area | Status |
 |---|---|
-| **AI inference runtime** | **None is included.** The model format has not been chosen (see decisions below). Models can be imported and validated, but the assistant reports that it cannot run them until a runtime exists. It never fakes answers. |
+| **Official TABRIX models** | None exist yet, and none are bundled or downloaded. The llama.cpp runtime has been tested only with a stand-in module in the test suite, not with real GGUF weights in this development environment. |
 | Merged cells | Preserved when saving, but displayed unmerged. |
 | Freeze panes, split view | Not implemented. |
 | Printing, page setup, PDF export | Not implemented, so the Page Layout tab contains only working sheet/view options. |
@@ -241,8 +269,11 @@ Qt or AI. The AI layer reads the engine's data model and applies changes only th
 4. **Model package format:** `docs/MODEL_PACKAGE_FORMAT.md` (DRAFT). A `tabrix-model.json`
    manifest describes edition, version, runtime id, files, sizes and SHA-256 checksums. Please
    confirm or adjust before models are published.
-5. **Inference runtime:** which runtime/weight format the Standard and Lite models will use. This
-   decides which backend is implemented. No choice has been made or assumed.
+5. **Inference runtime — chosen: llama.cpp + GGUF** (you left this choice to me). Reasons: it runs
+   offline on ordinary CPUs; 4-bit GGUF models fit the Lite target (a 1–3 B model needs roughly
+   1–2.5 GB RAM) and the Standard target (7–8 B, roughly 5–6 GB); one file per model; MIT licence;
+   prebuilt wheels for Windows. It is one plug-in (`backends/llama_cpp_backend.py`), so it can be
+   replaced or joined by another runtime later.
 6. **Licences:**
    - Qt for Python is LGPLv3. The folder build keeps Qt as separate libraries, which suits LGPL.
    - Icons are Lucide (ISC).
