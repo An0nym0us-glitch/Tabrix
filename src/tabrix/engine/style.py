@@ -1,7 +1,7 @@
 """Cell styles. Styles are immutable and interned so many cells share one object."""
 from __future__ import annotations
 
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from typing import Optional
 
 H_ALIGNS = ("general", "left", "center", "right")

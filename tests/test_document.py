@@ -141,3 +141,21 @@ def test_fill_down_and_remove_duplicates():
         doc.set_input(s, r, 3, v)
     assert doc.remove_duplicates(s, CellRange(0, 3, 4, 3), [3], False) == 2
     assert [s.value(r, 3) for r in range(5)] == ["x", "y", "z", None, None]
+
+
+def test_autofill_series_pattern_and_formulas():
+    doc = Document()
+    s = doc.wb.sheets[0]
+    doc.set_input(s, 0, 0, "1")
+    doc.set_input(s, 1, 0, "3")
+    doc.set_input(s, 0, 1, "x")
+    doc.set_input(s, 1, 1, "y")
+    doc.set_input(s, 0, 2, "=A1*2")
+    doc.set_input(s, 1, 2, "=A2*2")
+    doc.autofill(s, CellRange(0, 0, 1, 2), CellRange(0, 0, 4, 2))
+    assert [s.value(r, 0) for r in range(5)] == [1, 3, 5, 7, 9]
+    assert [s.value(r, 1) for r in range(5)] == ["x", "y", "x", "y", "x"]
+    assert s.get(4, 2).formula == "=A5*2" and s.value(4, 2) == 18
+    doc.set_input(s, 0, 5, "Q")
+    doc.autofill(s, CellRange(0, 5, 0, 5), CellRange(0, 5, 0, 7))
+    assert s.value(0, 7) == "Q"

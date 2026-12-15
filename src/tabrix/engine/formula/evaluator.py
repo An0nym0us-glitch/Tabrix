@@ -8,7 +8,7 @@ from tabrix.engine.address import CellRange
 
 from . import functions as F
 from .parser import Binary, Bool, Err, Func, Missing, Name, Node, Num, Percent, Ref, Str, Unary
-from .values import (ALL_ERRORS, ERR_DIV0, ERR_NAME, ERR_NUM, ERR_REF, ERR_VALUE, ErrorValue, FormulaError,
+from .values import (ALL_ERRORS, ERR_DIV0, ERR_NAME, ERR_NUM, ERR_VALUE, ErrorValue, FormulaError,
                      RangeValue, compare, to_number, to_text)
 
 

@@ -282,7 +282,6 @@ def _format_number_body(x: float, body: str) -> str:
 def _format_fraction(x: float, pat: str) -> str:
     whole_pat, _, den_pat = pat.partition("/")
     has_whole = " " in whole_pat.strip()
-    den_fixed = den_pat.strip("#?0 ")
     sign = "-" if x < 0 else ""
     x = abs(x)
     whole = int(math.floor(x)) if has_whole else 0

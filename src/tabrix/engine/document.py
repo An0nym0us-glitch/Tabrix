@@ -309,6 +309,49 @@ class Document:
             out[(r, c)] = new
         self._commit_cells("Fill", sheet, out)
 
+    def autofill(self, sheet: Sheet, src: CellRange, target: CellRange) -> None:
+        """Fill-handle drag: extend ``src`` over ``target`` (which contains src).
+
+        Numeric runs of two or more cells continue as a linear series; a single
+        number or text is repeated; formulas are translated; patterns tile.
+        """
+        if target == src:
+            return
+        vertical = target.cols == src.cols and (target.r1 < src.r1 or target.r2 > src.r2)
+        out: dict[tuple[int, int], Optional[Cell]] = {}
+        if vertical:
+            lines = [[(r, c) for r in range(src.r1, src.r2 + 1)] for c in range(src.c1, src.c2 + 1)]
+            dests = [(r for r in range(src.r2 + 1, target.r2 + 1)), (r for r in range(src.r1 - 1, target.r1 - 1, -1))]
+        else:
+            lines = [[(r, c) for c in range(src.c1, src.c2 + 1)] for r in range(src.r1, src.r2 + 1)]
+            dests = [(c for c in range(src.c2 + 1, target.c2 + 1)), (c for c in range(src.c1 - 1, target.c1 - 1, -1))]
+        dests = [list(d) for d in dests]
+        for line in lines:
+            cells = [sheet.get(r, c) for r, c in line]
+            nums = [cl.value for cl in cells if cl is not None and cl.formula is None
+                    and isinstance(cl.value, float)]
+            series = len(nums) == len(cells) and len(cells) >= 2
+            step = (nums[-1] - nums[0]) / (len(nums) - 1) if series else 0.0
+            for direction, positions in enumerate(dests):
+                for k, pos in enumerate(positions):
+                    n = len(line)
+                    idx = (k % n) if direction == 0 else (n - 1 - (k % n))
+                    sr, sc = line[idx]
+                    r, c = (pos, sc) if vertical else (sr, pos)
+                    src_cell = cells[idx]
+                    if src_cell is None:
+                        out[(r, c)] = None
+                        continue
+                    new = src_cell.copy()
+                    if series:
+                        offset = (k + 1) if direction == 0 else -(k + 1)
+                        base = nums[-1] if direction == 0 else nums[0]
+                        new.value = base + step * offset
+                    elif new.formula:
+                        new.formula = refs.translate(new.formula, r - sr, c - sc)
+                    out[(r, c)] = new
+        self._commit_cells("AutoFill", sheet, out)
+
     # ------------------------------------------------------------------ rows / columns
     def _shift_cells(self, sheet: Sheet, axis: str, at: int, count: int) -> None:
         """Move cells and geometry on ``sheet`` and rewrite formulas workbook-wide."""

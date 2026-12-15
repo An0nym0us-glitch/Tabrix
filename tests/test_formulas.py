@@ -1,5 +1,3 @@
-import math
-
 import pytest
 
 from tabrix.engine import Workbook

@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Iterable, Iterator, Optional
 
 from .values import (ERR_DIV0, ERR_NA, ERR_NUM, ERR_REF, ERR_VALUE, ErrorValue, FormulaError, RangeValue, compare,
-                     date_to_serial, format_general_number, is_error, parse_number_text, serial_to_datetime, to_bool,
+                     date_to_serial, is_error, parse_number_text, serial_to_datetime, to_bool,
                      to_number, to_text)
 
 
