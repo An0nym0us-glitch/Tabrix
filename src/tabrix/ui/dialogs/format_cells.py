@@ -387,4 +387,5 @@ def show_format_cells(win: "MainWindow", page: str = "Number") -> None:
     dlg = FormatCellsDialog(win, page)
     if dlg.exec() == QDialog.Accepted:
         dlg.apply()
+    dlg.deleteLater()
 

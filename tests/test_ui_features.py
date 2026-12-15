@@ -39,6 +39,10 @@ def win(qapp, tmp_path, monkeypatch):
     w.grid.setFocus()
     yield w
     w.close()
+    w.deleteLater()
+    QApplication.processEvents()
+    from PySide6.QtCore import QCoreApplication, QEvent
+    QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
 
 
 def fill(win, rows, r0=0, c0=0):
@@ -407,3 +411,12 @@ def test_ai_panel_action_confirmation(win):
         _Loaded.reply = old
         win.assistant.unload()
         unregister_backend("test-runtime")
+
+
+def test_no_ambiguous_shortcuts(win):
+    seen = {}
+    for a in win.actions():
+        for sc in a.shortcuts():
+            key = sc.toString()
+            assert key not in seen, f"{key} is used by both '{seen[key]}' and '{a.text()}'"
+            seen[key] = a.text()

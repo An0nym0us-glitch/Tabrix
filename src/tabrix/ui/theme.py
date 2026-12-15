@@ -244,7 +244,7 @@ QCheckBox::indicator, QRadioButton::indicator {{ width: 14px; height: 14px; }}
 
 /* ---------- settings ---------- */
 #SettingsNav {{ background: {t.window}; border: none; border-right: 1px solid {t.border}; padding-top: 8px; }}
-#SettingsNav::item {{ padding: 8px 14px; border-radius: 4px; margin: 1px 6px; }}
+#SettingsNav::item {{ padding: 0 14px; border-radius: 4px; margin: 1px 6px; }}
 #SettingsNav::item:selected {{ background: {t.accent_soft}; color: {t.accent}; font-weight: 600; }}
 #PageTitle {{ font-size: 15pt; font-weight: 600; }}
 #Muted {{ color: {t.text_muted}; }}

@@ -136,7 +136,9 @@ class Features:
             self.win.goto(text.strip())
 
     def insert_function_dialog(self, category: Optional[str] = None) -> None:
-        InsertFunctionDialog(self.win, self.insert_function_text, category).exec()
+        dlg = InsertFunctionDialog(self.win, self.insert_function_text, category)
+        dlg.exec()
+        dlg.deleteLater()
 
     def insert_function_text(self, name: str) -> None:
         g = self.grid
@@ -157,6 +159,7 @@ class Features:
         dlg = SortDialog(self.win, rng, guess_has_header(self.sheet, rng))
         if dlg.exec() == QDialog.Accepted:
             dlg.apply()
+        dlg.deleteLater()
 
     def toggle_filter(self) -> None:
         if not self._commit():
@@ -176,6 +179,8 @@ class Features:
     def show_filter_popup(self, col: int, pos) -> None:
         if self.sheet.autofilter is None:
             return
+        if getattr(self, "_popup", None) is not None:
+            self._popup.deleteLater()
         self._popup = FilterPopup(self.win, col)
         self._popup.popup(pos)
 
@@ -200,12 +205,12 @@ class Features:
             QMessageBox.information(self.win, APP_NAME, "Select a cell inside a list of data first.")
             return
         dlg = RemoveDuplicatesDialog(self.win, rng, guess_has_header(self.sheet, rng))
-        if dlg.exec() != QDialog.Accepted:
+        accepted = dlg.exec() == QDialog.Accepted
+        cols, header = dlg.columns(), dlg.header.isChecked()
+        dlg.deleteLater()
+        if not accepted or not cols:
             return
-        cols = dlg.columns()
-        if not cols:
-            return
-        n = self.win.doc.remove_duplicates(self.sheet, rng, cols, dlg.header.isChecked())
+        n = self.win.doc.remove_duplicates(self.sheet, rng, cols, header)
         self.win._refresh_all()
         QMessageBox.information(self.win, APP_NAME, f"{n} duplicate value(s) found and removed." if n else
                                 "No duplicate values found.")

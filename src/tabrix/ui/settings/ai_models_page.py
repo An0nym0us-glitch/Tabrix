@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Optional
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (QButtonGroup, QComboBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit,
-                               QMenu, QMessageBox, QPushButton, QRadioButton, QToolButton, QVBoxLayout, QWidget)
+                               QMenu, QMessageBox, QPushButton, QRadioButton, QVBoxLayout, QWidget)
 
 from tabrix import APP_NAME
 from tabrix.ai.manifest import MANIFEST_NAME, ManifestError
@@ -58,11 +58,7 @@ class EditionCard(QWidget):
         self.pill_holder = QHBoxLayout()
         top.addLayout(self.pill_holder)
         top.addStretch(1)
-        self.import_btn = QToolButton()
-        self.import_btn.setText("Import Model")
-        self.import_btn.setPopupMode(QToolButton.MenuButtonPopup)
-        self.import_btn.setToolButtonStyle(Qt.ToolButtonTextOnly)
-        self.import_btn.clicked.connect(lambda: page_.import_from_file())
+        self.import_btn = QPushButton("Import Model")
         m = QMenu(self.import_btn)
         m.addAction("From Package File (.tabrixmodel, .zip)…", page_.import_from_file)
         m.addAction("From Extracted Folder…", page_.import_from_folder)

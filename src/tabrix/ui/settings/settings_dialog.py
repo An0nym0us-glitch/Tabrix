@@ -7,7 +7,7 @@ from __future__ import annotations
 import platform
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDialog, QFontComboBox, QFormLayout, QHBoxLayout,
                                QLabel, QListWidget, QPushButton, QRadioButton, QScrollArea, QSpinBox, QStackedWidget,
                                QVBoxLayout, QWidget)
@@ -41,6 +41,8 @@ class SettingsDialog(QDialog):
         self.nav.setObjectName("SettingsNav")
         self.nav.setFixedWidth(190)
         self.nav.addItems(PAGES)
+        for i in range(self.nav.count()):
+            self.nav.item(i).setSizeHint(QSize(160, 36))
         root.addWidget(self.nav)
         right = QVBoxLayout()
         right.setContentsMargins(0, 0, 0, 0)

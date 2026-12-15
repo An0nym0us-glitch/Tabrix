@@ -30,6 +30,10 @@ def win(qapp, tmp_path, monkeypatch):
     w.grid.setFocus()
     yield w
     w.close()
+    w.deleteLater()
+    QApplication.processEvents()
+    from PySide6.QtCore import QCoreApplication, QEvent
+    QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
 
 
 def type_in(grid, text, key=Qt.Key_Return):

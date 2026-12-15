@@ -248,6 +248,7 @@ class MainWindow(QMainWindow):
         dlg.settingChanged.connect(self._on_setting_changed)
         dlg.modelsChanged.connect(self.ai_panel.refresh_status)
         dlg.exec()
+        dlg.deleteLater()
         self.ai_panel.refresh_status()
 
     def _on_setting_changed(self, key: str) -> None:
