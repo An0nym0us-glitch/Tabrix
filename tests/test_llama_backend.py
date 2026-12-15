@@ -14,7 +14,8 @@ from tabrix.ai.assistant import AssistantService, AssistantState, Task
 from tabrix.ai.manifest import parse_manifest
 from tabrix.ai.model_manager import ModelManager, check_compatibility
 from tabrix.ai.runtime import CancelToken, ChatMessage, GenerationRequest, LoadOptions, RuntimeError_
-from tabrix.ai.runtime.backends.llama_cpp_backend import LlamaCppBackend, find_model_file
+from tabrix.ai.runtime.backends.llama_cpp_backend import (LlamaCppBackend, LlamaCppModel, TRUNCATED_NOTE,
+                                                          find_model_file)
 from tabrix.ai.runtime.registry import get_backend
 
 
@@ -36,6 +37,12 @@ class FakeLlama:
 
     def close(self):
         self.closed = True
+
+    def n_ctx(self):
+        return self.kwargs.get("n_ctx", 4096)
+
+    def tokenize(self, data, add_bos=True, special=False):
+        return list(range(len(data) // 4 + 1))
 
 
 @pytest.fixture
@@ -124,3 +131,22 @@ def test_assistant_end_to_end(fake_llama, tmp_path):
     assert res.text == "=SUM(A1:A3)" and svc.status().state is AssistantState.READY
     svc.unload()
     assert FakeLlama.instances[-1].closed
+
+
+def test_prompt_is_fitted_to_the_context_window(tmp_path):
+    model = LlamaCppModel(FakeLlama(n_ctx=256), tmp_path / "m.gguf")
+    msgs = [{"role": "system", "content": "Rules. " + "Sheet row | 1 | 2\n" * 200}]
+    for i in range(6):
+        msgs += [{"role": "user", "content": f"question {i} " * 20},
+                 {"role": "assistant", "content": f"answer {i} " * 20}]
+    msgs.append({"role": "user", "content": "latest question"})
+    fitted, max_tokens = model.fit_to_context(msgs, 512)
+    assert fitted[0]["content"].startswith("Rules.") and fitted[0]["content"].endswith(TRUNCATED_NOTE)
+    assert fitted[-1]["content"] == "latest question" and len(fitted) < len(msgs)
+    used = sum(model._tokens(m["content"]) + 8 for m in fitted)
+    assert used + max_tokens <= 256 and max_tokens >= 1
+
+    small = [{"role": "system", "content": "s"}, {"role": "user", "content": "hi"}]
+    assert model.fit_to_context(small, 64) == (small, 64)
+    with pytest.raises(RuntimeError_, match="too long"):
+        model.fit_to_context([{"role": "user", "content": "x" * 4000}], 64)

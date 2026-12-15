@@ -28,6 +28,9 @@ from ..registry import register_backend
 
 log = logging.getLogger(__name__)
 
+PER_MESSAGE_TOKENS = 8      # chat-template overhead per message (role markers, separators)
+TRUNCATED_NOTE = "\n[Worksheet excerpt shortened to fit the model's context window.]"
+
 INSTALL_HINT = ("Install it into the Python environment TABRIX runs from with "
                 "'pip install llama-cpp-python', or use a TABRIX build that includes it.")
 
@@ -69,9 +72,10 @@ class LlamaCppModel(LoadedModel):
         pieces: list[str] = []
         finish = "stop"
         count = 0
+        messages, max_tokens = self.fit_to_context(
+            [{"role": m.role, "content": m.content} for m in request.messages], request.max_new_tokens)
         stream = self._llm.create_chat_completion(
-            messages=[{"role": m.role, "content": m.content} for m in request.messages],
-            temperature=request.temperature, top_p=request.top_p, max_tokens=request.max_new_tokens,
+            messages=messages, temperature=request.temperature, top_p=request.top_p, max_tokens=max_tokens,
             stop=list(request.stop) or None, stream=True)
         try:
             for chunk in stream:
@@ -91,6 +95,44 @@ class LlamaCppModel(LoadedModel):
             if callable(close):
                 close()
         return GenerationResult("".join(pieces), finish, count, time.monotonic() - start)
+
+    # ------------------------------------------------------------------ context window
+    def _tokens(self, text: str) -> int:
+        try:
+            return len(self._llm.tokenize(text.encode("utf-8"), add_bos=False, special=True))
+        except Exception:
+            return len(text) // 3 + 1   # conservative estimate if the tokenizer is unavailable
+
+    def fit_to_context(self, messages: list[dict], max_new_tokens: int) -> tuple[list[dict], int]:
+        """Keep the prompt inside the model's context window.
+
+        Drops the oldest conversation turns first, then shortens the end of the
+        system message (where the worksheet excerpt is), and finally limits the
+        reply length. The system message and the latest user message are kept.
+        """
+        try:
+            n_ctx = int(self._llm.n_ctx())
+        except Exception:
+            return messages, max_new_tokens
+        reply = max(64, min(max_new_tokens, n_ctx // 4))
+        budget = n_ctx - reply - 8
+        msgs = [dict(m) for m in messages]
+        cost = [self._tokens(m["content"]) + PER_MESSAGE_TOKENS for m in msgs]
+        while sum(cost) > budget and len(msgs) > 2:
+            del msgs[1], cost[1]         # oldest turn after the system message
+        over = sum(cost) - budget
+        if over > 0 and msgs and msgs[0]["role"] == "system":
+            text = msgs[0]["content"]
+            keep = max(0, len(text) - over * 4 - 64)
+            while keep > 0 and self._tokens(text[:keep]) + PER_MESSAGE_TOKENS + sum(cost[1:]) > budget:
+                keep = int(keep * 0.85)
+            msgs[0]["content"] = text[:keep] + TRUNCATED_NOTE
+            cost[0] = self._tokens(msgs[0]["content"]) + PER_MESSAGE_TOKENS
+        used = sum(cost)
+        if used + 8 >= n_ctx:
+            raise RuntimeError_("Your message is too long for this model's context window "
+                                f"({n_ctx} tokens). Please shorten it.")
+        return msgs, max(1, min(max_new_tokens, n_ctx - used - 8))
 
     def unload(self) -> None:
         llm, self._llm = self._llm, None

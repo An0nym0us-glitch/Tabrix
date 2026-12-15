@@ -66,7 +66,7 @@ def write_csv(sheet: Sheet, path: Path, delimiter: str = ",") -> list[str]:
                 row.append("" if cell is None else format_value(cell.value, cell.style.number_format).text)
             writer.writerow(row)
     tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(buf.getvalue(), encoding="utf-8-sig")
+    tmp.write_bytes(buf.getvalue().encode("utf-8-sig"))  # bytes: no newline translation on Windows
     tmp.replace(path)
     return [f"Only the active sheet '{sheet.name}' was saved. CSV files cannot store formatting, formulas or "
             f"multiple sheets."]

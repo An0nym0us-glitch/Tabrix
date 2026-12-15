@@ -59,6 +59,13 @@ jobs:
           }
           Remove-Item -Recurse -Force dist\TABRIX\data, dist\TABRIX\models, dist\TABRIX\config -ErrorAction SilentlyContinue
 
+      - name: Check the bundled AI runtime
+        shell: pwsh
+        run: |
+          $p = Start-Process dist\TABRIX\TABRIX.exe -ArgumentList "--check-ai", "ai-check.txt" -PassThru -Wait
+          Get-Content ai-check.txt
+          if ($p.ExitCode -ne 0) { Write-Warning "llama.cpp runtime not included in this build" }
+
       - name: Upload
         uses: actions/upload-artifact@v4
         with:

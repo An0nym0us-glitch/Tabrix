@@ -51,8 +51,34 @@ def _install_excepthook(ctx: AppContext) -> None:
     sys.excepthook = hook
 
 
+def check_ai(report: Path | None) -> int:
+    """``--check-ai [FILE]``: report which local AI runtimes this build can use, without a window.
+
+    Writes to FILE (a windowed Windows build has no console) or to stdout. Exit
+    code 0 when at least one runtime is ready. Loads no model.
+    """
+    from tabrix.ai.runtime.registry import available_backends, discovery_errors
+    lines, ready = [f"{APP_NAME} {__version__} — local AI runtimes"], False
+    for b in available_backends():
+        ok, reason = b.availability()
+        ready = ready or ok
+        lines.append(f"{b.id}: {'ready' if ok else 'unavailable'} — {reason}")
+    if len(lines) == 1:
+        lines.append("No runtime is registered.")
+    lines += [f"discovery error: {e}" for e in discovery_errors()]
+    text = "\n".join(lines) + "\n"
+    if report is not None:
+        report.write_text(text, encoding="utf-8")
+    elif sys.stdout is not None:
+        sys.stdout.write(text)
+    return 0 if ready else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv if argv is None else argv)
+    if "--check-ai" in argv:
+        i = argv.index("--check-ai")
+        return check_ai(Path(argv[i + 1]) if i + 1 < len(argv) else None)
     ctx = bootstrap()
 
     from PySide6.QtCore import Qt
