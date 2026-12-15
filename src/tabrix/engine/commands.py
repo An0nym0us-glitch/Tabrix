@@ -106,6 +106,22 @@ class Snapshot(Command):
         self._restore(wb, self.before)
 
 
+class Composite(Command):
+    """Several commands undone and redone as one step."""
+
+    def __init__(self, label: str, commands: list[Command]):
+        self.label = label
+        self.commands = commands
+
+    def apply(self, wb: Workbook) -> None:
+        for cmd in self.commands:
+            cmd.apply(wb)
+
+    def revert(self, wb: Workbook) -> None:
+        for cmd in reversed(self.commands):
+            cmd.revert(wb)
+
+
 class UndoStack:
     def __init__(self, wb: Workbook, limit: int = 200):
         self.wb = wb
@@ -114,6 +130,19 @@ class UndoStack:
         self._undone: list[Command] = []
         self._clean_marker: Optional[int] = 0  # len(_done) at last save; None = unreachable
         self.listeners: list[Callable[[], None]] = []
+        self._groups: list[tuple[str, list[Command]]] = []
+
+    def begin_group(self, label: str) -> None:
+        self._groups.append((label, []))
+
+    def end_group(self, commit: bool = True) -> None:
+        label, cmds = self._groups.pop()
+        if not commit:
+            for cmd in reversed(cmds):
+                cmd.revert(self.wb)
+            return
+        if cmds:
+            self.push(Composite(label, cmds))
 
     def _notify(self) -> None:
         for cb in list(self.listeners):
@@ -124,6 +153,9 @@ class UndoStack:
 
     def push(self, cmd: Command) -> None:
         """Record a command that has already been applied."""
+        if self._groups:
+            self._groups[-1][1].append(cmd)
+            return
         self._done.append(cmd)
         self._undone.clear()
         if self._clean_marker is not None and self._clean_marker >= len(self._done):

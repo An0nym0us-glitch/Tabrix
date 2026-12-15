@@ -6,6 +6,7 @@ here records an undoable command. The class contains no Qt code.
 from __future__ import annotations
 
 import logging
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Callable, Iterable, Optional
 
@@ -57,6 +58,17 @@ class Document:
         self.path = path
         self.file_format = fmt
         self.undo.set_clean()
+
+    @contextmanager
+    def group(self, label: str):
+        """Make every edit inside the block a single undo step. On error, the edits are rolled back."""
+        self.undo.begin_group(label)
+        try:
+            yield
+        except BaseException:
+            self.undo.end_group(commit=False)
+            raise
+        self.undo.end_group(commit=True)
 
     # ------------------------------------------------------------------ primitive
     def _commit_cells(self, label: str, sheet: Sheet, new_cells: dict[tuple[int, int], Optional[Cell]]) -> None:
