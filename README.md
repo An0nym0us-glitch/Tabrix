@@ -21,6 +21,7 @@ downloads models on its own.
 3. Under **Artifacts**, download **TABRIX-windows** (you must be signed in to GitHub).
 4. Unzip it anywhere you can write to (for example `Documents\TABRIX`) and run `TABRIX.exe`.
    Windows SmartScreen may warn because the build is not code-signed: choose *More info → Run anyway*.
+   `TABRIX.exe --check-ai report.txt` writes which local AI runtimes the build can use.
 
 **Option 2 — run from source** (any OS, below).
 
@@ -247,7 +248,7 @@ Qt or AI. The AI layer reads the engine's data model and applies changes only th
 
 | Area | Status |
 |---|---|
-| **Official TABRIX models** | None exist yet, and none are bundled or downloaded. The llama.cpp runtime has been tested only with a stand-in module in the test suite, not with real GGUF weights in this development environment. |
+| **Official TABRIX models** | None exist yet, and none are bundled or downloaded. The llama.cpp runtime was tested with the real library and a tiny randomly initialised GGUF file (import → load → streaming → cancel → unload); answer quality depends on the model you install. |
 | Merged cells | Preserved when saving, but displayed unmerged. |
 | Freeze panes, split view | Not implemented. |
 | Printing, page setup, PDF export | Not implemented, so the Page Layout tab contains only working sheet/view options. |
@@ -255,7 +256,7 @@ Qt or AI. The AI layer reads the engine's data model and applies changes only th
 | Conditional formatting, data validation, Excel tables, pivot tables, images, hyperlinks, protection, macros | Not implemented. Opening a file warns when content will not be kept. |
 | Charts | Data must be on the chart's own sheet. No combo charts or axis formatting. Charts outside these limits are reported when opening a file. |
 | Legacy `.xls`, `.ods` | Not supported; `.xls` shows a "save as .xlsx" message. |
-| Installer | PyInstaller folder build only (no MSI/NSIS installer yet). The Windows build script has not been run on Windows in this development environment. |
+| Installer | PyInstaller folder build only (no MSI/NSIS installer yet), not code-signed. GitHub Actions builds and tests it on Windows. |
 | Spell check, threaded comments, multiple windows | Not implemented. |
 
 ---
