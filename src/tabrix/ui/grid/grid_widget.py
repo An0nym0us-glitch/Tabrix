@@ -88,6 +88,8 @@ class GridWidget(QAbstractScrollArea):
     contextMenuRequested = Signal(QPoint, str)  # global position, area: cell | colhdr | rowhdr
     filterButtonClicked = Signal(int, QPoint)
     zoomChanged = Signal(int)
+    selectionFinished = Signal()     # mouse selection completed (used by Format Painter)
+    escapePressed = Signal()
 
     def __init__(self, doc: Document, sheet: Sheet, parent: Optional[QWidget] = None):
         super().__init__(parent)
@@ -1026,6 +1028,7 @@ class GridWidget(QAbstractScrollArea):
         if k == Qt.Key_Escape:
             if self.copy_marquee is not None:
                 self.set_copy_marquee(None)
+            self.escapePressed.emit()
             return
         text = e.text()
         if text and text.isprintable() and not ctrl and not (mods & Qt.AltModifier):
@@ -1183,6 +1186,8 @@ class GridWidget(QAbstractScrollArea):
     def mouseReleaseEvent(self, e: QMouseEvent) -> None:
         drag, self._drag = self._drag, None
         self._autoscroll.stop()
+        if drag in ("cellsel", "colsel", "rowsel"):
+            self.selectionFinished.emit()
         if drag == "colresize":
             i = self._resize_index
             new = self.sheet.col_widths.get(i)

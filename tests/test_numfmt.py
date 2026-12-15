@@ -39,3 +39,14 @@ def test_dates():
 def test_parse_input(text, kind, value, fmt):
     p = parse_input(text)
     assert (p.kind, p.value, p.number_format) == (kind, value, fmt)
+
+
+@pytest.mark.parametrize("fmt,delta,sample,expected", [
+    ("General", 1, 3.14, "0.000"), ("General", -1, 3.14, "0.0"), ("General", 1, 5, "0.0"),
+    ("0.00", 1, None, "0.000"), ("0.00", -1, None, "0.0"), ("0.0", -1, None, "0"), ("0", 1, None, "0.0"),
+    ("#,##0", 1, None, "#,##0.0"), ("0%", 1, None, "0.0%"), ("$#,##0.00", -1, None, "$#,##0.0"),
+    ("#,##0.00;[Red]-#,##0.00", -1, None, "#,##0.0;[Red]-#,##0.0"), ("yyyy-mm-dd", 1, None, "yyyy-mm-dd"),
+])
+def test_adjust_decimals(fmt, delta, sample, expected):
+    from tabrix.engine.numfmt import adjust_decimals
+    assert adjust_decimals(fmt, delta, sample) == expected

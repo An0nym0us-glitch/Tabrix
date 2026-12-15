@@ -145,3 +145,112 @@ def test_column_resize_is_undoable(win):
     assert s.col_width(0) > 90
     win.act_undo.trigger()
     assert s.col_width(0) == 64
+
+
+# ---------------------------------------------------------------- ribbon / Home tab / commands
+def test_ribbon_present_with_home_tab(win):
+    assert win.ribbon.isVisible()
+    assert win.home_tab is not None
+    assert win.ribbon.file_btn.text() == "File"
+
+
+def test_bold_shortcut_and_ribbon_sync(win):
+    g, s = win.grid, win.current_sheet
+    type_in(g, "hello", Qt.Key_Up)
+    QTest.keyClick(g, Qt.Key_B, Qt.ControlModifier)
+    assert s.get(0, 0).style.bold
+    assert win.cmds.bold.isChecked()
+    QTest.keyClick(g, Qt.Key_Z, Qt.ControlModifier)
+    assert not s.get(0, 0).style.bold
+    assert not win.cmds.bold.isChecked()
+    win.cmds.italic.trigger()
+    assert s.get(0, 0).style.italic
+
+
+def test_number_format_and_decimals(win):
+    g, s = win.grid, win.current_sheet
+    type_in(g, "0.256", Qt.Key_Up)
+    win.cmds.percent.trigger()
+    assert s.get(0, 0).style.number_format == "0%"
+    win.cmds.dec_more.trigger()
+    assert s.get(0, 0).style.number_format == "0.0%"
+    idx = win.home_tab.numfmt_box.currentIndex()
+    assert win.home_tab.numfmt_box.itemData(idx) == "0.0%"
+
+
+def test_font_size_from_ribbon(win):
+    s = win.current_sheet
+    win.cmds.set_font_size("16")
+    assert s.get(0, 0).style.font_size == 16
+    win.cmds.set_font_size("abc")  # ignored, no crash
+    assert s.get(0, 0).style.font_size == 16
+
+
+def test_autosum_selection(win):
+    g, s = win.grid, win.current_sheet
+    for t in ("1", "2", "3"):
+        type_in(g, t)
+    g.select_range(CellRange(0, 0, 2, 0), (0, 0))
+    win.cmds.autosum.trigger()
+    assert s.get(3, 0).formula == "=SUM(A1:A3)" and s.value(3, 0) == 6
+    win.doc.undo.undo()
+    assert s.get(3, 0) is None
+
+
+def test_autosum_single_cell_starts_edit(win):
+    g = win.grid
+    for t in ("4", "5"):
+        type_in(g, t)
+    win.cmds.autosum.trigger()
+    assert g.editing and g.editor.text() == "=SUM(A1:A2)"
+    QTest.keyClick(g.editor, Qt.Key_Return)
+    assert win.current_sheet.value(2, 0) == 9
+
+
+def test_insert_delete_rows_rewrites_formulas(win):
+    g, s = win.grid, win.current_sheet
+    type_in(g, "7")
+    type_in(g, "=A1*2")
+    g.select_cell(0, 0)
+    win.cmds.insert_rows.trigger()
+    assert s.value(1, 0) == 7 and s.get(2, 0).formula == "=A2*2"
+    win.cmds.delete_rows.trigger()
+    assert s.get(1, 0).formula == "=A1*2"
+
+
+def test_context_menus_build(win):
+    titles = lambda m: [a.text() for a in m.actions()]  # noqa: E731
+    cell = titles(win.cmds.context_menu("cells"))
+    assert "Insert" in cell and "Sort" in cell
+    assert "Insert Sheet Columns" in titles(win.cmds.context_menu("colhdr"))
+    assert "Insert Sheet Rows" in titles(win.cmds.context_menu("rowhdr"))
+
+
+def test_format_painter(win):
+    g, s = win.grid, win.current_sheet
+    type_in(g, "a", Qt.Key_Up)
+    win.cmds.bold.trigger()
+    win.cmds.fill_color.trigger()
+    win.cmds.format_painter.trigger()
+    assert win.cmds.painter_source is not None
+    r = g.cell_rect(0, 2)
+    QTest.mouseClick(g.viewport(), Qt.LeftButton, Qt.NoModifier, r.center())
+    assert win.cmds.painter_source is None
+    assert s.get(0, 2).style.bold
+    # Esc cancels an armed painter
+    win.cmds.format_painter.trigger()
+    QTest.keyClick(g, Qt.Key_Escape)
+    assert win.cmds.painter_source is None and not win.cmds.format_painter.isChecked()
+
+
+def test_ribbon_collapse_toggle(win):
+    win.act_toggle_ribbon.trigger()
+    assert win.ribbon.collapsed
+    win.act_toggle_ribbon.trigger()
+    assert not win.ribbon.collapsed
+
+
+def test_dark_theme_switch_keeps_ribbon(win):
+    win.apply_theme("dark")
+    win.apply_theme("light")
+    assert win.ribbon.isVisible()

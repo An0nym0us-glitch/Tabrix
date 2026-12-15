@@ -22,10 +22,13 @@ from tabrix.engine.document import Document, FormulaSyntaxError
 from tabrix.engine.workbook import Workbook, WorkbookError
 from tabrix.fileio.registry import FileFormatError, open_document, open_filter, save_document, save_filter
 
+from .commands import SheetCommands
 from .formula_bar import FormulaBar
 from .grid.grid_widget import GridWidget
 from .grid.selection import Selection
 from .icons import icon, logo_pixmap, retint, set_icon_colors
+from .ribbon.home_tab import HomeTab
+from .ribbon.ribbon import RibbonBar
 from .sheet_tabs import SheetTabs
 from .status_bar import StatusBar
 from .theme import apply_theme, resolve_theme
@@ -80,6 +83,7 @@ class MainWindow(QMainWindow):
         self.resize(1360, 860)
         self._build_actions()
         self._build_ui()
+        self._build_ribbon()
         self.apply_theme(self.config.get("appearance.theme", "light"))
         self._restore_geometry()
         self.doc.undo.listeners.append(self._on_undo_changed)
@@ -171,6 +175,36 @@ class MainWindow(QMainWindow):
         self.status.zoomRequested.connect(self.grid.set_zoom)
         self.grid.set_zoom(int(self.config.get("spreadsheet.default_zoom", 100)))
 
+    def _build_ribbon(self) -> None:
+        self.cmds = SheetCommands(self)
+        self.ribbon = RibbonBar()
+        self.ribbon.fileRequested.connect(self._file_menu)
+        self.home_tab = HomeTab(self.ribbon, self, self.cmds)
+        self.ribbon.set_collapsed(bool(self.config.get("appearance.ribbon_collapsed", False)))
+        self.ribbon_slot.addWidget(self.ribbon)
+        self.act_toggle_ribbon = self._action("Collapse Ribbon", None, self._toggle_ribbon, QKeySequence("Ctrl+F1"))
+        self.grid.contextMenuRequested.connect(self.cmds.show_context_menu)
+        self.grid.selectionFinished.connect(self.cmds.finish_format_painter)
+        self.grid.escapePressed.connect(self.cmds.cancel_format_painter)
+
+    def _toggle_ribbon(self) -> None:
+        self.ribbon.set_collapsed(not self.ribbon.collapsed)
+        self.config.set("appearance.ribbon_collapsed", self.ribbon.collapsed)
+
+    def _file_menu(self) -> None:
+        from PySide6.QtWidgets import QMenu
+        m = QMenu(self)
+        for a in (self.act_new, self.act_open, self.act_save, self.act_save_as):
+            m.addAction(a)
+        recent = [p for p in self.config.get("general.recent_files", []) if p]
+        rm = m.addMenu("Open Recent")
+        rm.setEnabled(bool(recent))
+        for p in recent:
+            rm.addAction(Path(p).name, lambda path=p: self.open_path(Path(path))).setToolTip(p)
+        m.addSeparator()
+        m.addAction("Close", self.close)
+        m.exec(self.ribbon.file_btn.mapToGlobal(self.ribbon.file_btn.rect().bottomLeft()))
+
     def _apply_default_font(self) -> None:
         self.doc.wb.default_font_family = self.config.get("spreadsheet.default_font_family", "Calibri")
         self.doc.wb.default_font_size = float(self.config.get("spreadsheet.default_font_size", 11))
@@ -191,6 +225,8 @@ class MainWindow(QMainWindow):
         for b in self.title_bar.quick:
             b.defaultAction().setIcon(icon(getattr(b.defaultAction(), "_icon_name", "save"), theme.titlebar_text))
         retint(self)
+        if hasattr(self, "home_tab"):
+            self.home_tab.retint()
         self.grid.set_theme(theme)
 
     # ------------------------------------------------------------------ helpers
@@ -233,6 +269,9 @@ class MainWindow(QMainWindow):
         if not self.grid.editing:
             self.formula_bar.show_cell(address, cell.input_text if cell else "")
         self.status.update_stats(self.current_sheet, self.grid.sel.ranges)
+        if hasattr(self, "cmds"):
+            self.cmds.sync()
+            self.home_tab.sync()
         circ = [self.doc.wb.describe_key(k) for k in sorted(self.doc.wb.circular_cells)]
         self.status.message.setText(f"Circular References: {circ[0]}" if circ else "")
 

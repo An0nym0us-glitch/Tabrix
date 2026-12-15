@@ -1,11 +1,18 @@
 """Light and dark themes: colour palettes, Qt palette and the application style sheet."""
 from __future__ import annotations
 
+import logging
 import sys
+import tempfile
 from dataclasses import dataclass
+from pathlib import Path
 
 from PySide6.QtGui import QColor, QFont, QGuiApplication, QPalette
 from PySide6.QtWidgets import QApplication
+
+from tabrix.core.paths import assets_dir
+
+log = logging.getLogger(__name__)
 
 BRAND = "#0E8A6E"
 BRAND_DARK = "#0B5E6E"
@@ -122,7 +129,26 @@ def apply_theme(app: QApplication, theme: Theme) -> None:
     app.setStyleSheet(stylesheet(theme))
 
 
+def tinted_icon_file(name: str, color: str) -> str:
+    """Write a recoloured copy of an icon for use in style sheets (QSS needs a file URL).
+
+    Returns a forward-slash path (works in QSS on Windows too), or "" if unavailable.
+    """
+    try:
+        data = (assets_dir() / "icons" / f"{name}.svg").read_bytes()
+        out_dir = Path(tempfile.gettempdir()) / "tabrix-qss"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        out = out_dir / f"{name}-{color.lstrip('#')}.svg"
+        if not out.exists():
+            out.write_bytes(data.replace(b"currentColor", color.encode()))
+        return out.as_posix()
+    except OSError as e:
+        log.warning("Could not prepare style sheet icon %s: %s", name, e)
+        return ""
+
+
 def stylesheet(t: Theme) -> str:
+    chevron = tinted_icon_file("chevron-down", t.icon)
     return f"""
 QWidget {{ color: {t.text}; }}
 QMainWindow, QDialog {{ background: {t.window}; }}
@@ -153,6 +179,11 @@ RibbonGroup QToolButton:hover {{ background: {t.surface_alt}; border-color: {t.b
 RibbonGroup QToolButton:pressed, RibbonGroup QToolButton:checked {{ background: {t.accent_soft};
     border-color: {t.accent}; }}
 RibbonGroup QToolButton::menu-indicator {{ image: none; width: 0; }}
+RibbonGroup QToolButton[popupMode="1"] {{ padding-right: 12px; }}
+RibbonGroup QToolButton::menu-button {{ background: transparent; border: none; border-left: 1px solid transparent;
+    width: 12px; }}
+RibbonGroup QToolButton::menu-button:hover {{ border-left-color: {t.border}; }}
+RibbonGroup QToolButton::menu-arrow {{ image: url("{chevron}"); width: 9px; height: 9px; }}
 RibbonGroup QComboBox {{ min-height: 22px; }}
 
 /* ---------- formula bar ---------- */

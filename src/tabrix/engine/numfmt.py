@@ -522,3 +522,59 @@ def parse_input(text: str) -> ParsedInput:
             fmt = "m/d/yyyy"
         return ParsedInput("number", d, number_format=fmt)
     return ParsedInput("text", text)
+
+
+# --------------------------------------------------------------------------- format editing helpers
+
+def _adjust_section(sec: str, delta: int) -> str:
+    """Add/remove one decimal place in one format section, leaving literals alone."""
+    i, in_q = 0, False
+    # find the last digit placeholder that is outside quotes/brackets
+    positions = []
+    while i < len(sec):
+        ch = sec[i]
+        if ch == '"':
+            in_q = not in_q
+        elif ch == "[" and not in_q:
+            j = sec.find("]", i)
+            i = len(sec) if j < 0 else j + 1
+            continue
+        elif ch == "\\" and not in_q:
+            i += 2
+            continue
+        elif not in_q and ch in "0#?.":
+            positions.append(i)
+        i += 1
+    if not positions:
+        return sec
+    dot = next((p for p in positions if sec[p] == "."), None)
+    last = positions[-1]
+    if delta > 0:
+        if dot is None:
+            return sec[:last + 1] + ".0" + sec[last + 1:]
+        return sec[:last + 1] + "0" + sec[last + 1:]
+    if dot is None:
+        return sec
+    decimals = [p for p in positions if p > dot]
+    if not decimals:
+        return sec[:dot] + sec[dot + 1:]
+    drop = decimals[-1]
+    new = sec[:drop] + sec[drop + 1:]
+    if len(decimals) == 1:  # removing the last decimal also removes the point
+        new = new[:dot] + new[dot + 1:]
+    return new
+
+
+def adjust_decimals(fmt: str, delta: int, sample: Any = None) -> str:
+    """Increase (delta=1) or decrease (delta=-1) decimal places, like Excel's ribbon buttons."""
+    if not fmt or fmt.strip().lower() == "general":
+        if isinstance(sample, (int, float)) and not isinstance(sample, bool):
+            text = format_general_number(float(sample))
+            places = len(text.split(".")[1]) if "." in text and "E" not in text else 0
+        else:
+            places = 0
+        places = max(0, min(15, places + delta))
+        return "0" + ("." + "0" * places if places else "")
+    if is_date_format(fmt):
+        return fmt
+    return ";".join(_adjust_section(s, delta) for s in _split_sections(fmt))
