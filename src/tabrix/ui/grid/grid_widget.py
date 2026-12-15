@@ -90,6 +90,7 @@ class GridWidget(QAbstractScrollArea):
     zoomChanged = Signal(int)
     selectionFinished = Signal()     # mouse selection completed (used by Format Painter)
     escapePressed = Signal()
+    viewChanged = Signal()           # scrolled, zoomed, resized or refreshed (floating charts follow)
 
     def __init__(self, doc: Document, sheet: Sheet, parent: Optional[QWidget] = None):
         super().__init__(parent)
@@ -147,6 +148,7 @@ class GridWidget(QAbstractScrollArea):
         self.copy_marquee = None
         self._update_scrollbars()
         self.viewport().update()
+        self.viewChanged.emit()
         self.selectionChanged.emit()
 
     def set_zoom(self, percent: int) -> None:
@@ -158,10 +160,12 @@ class GridWidget(QAbstractScrollArea):
         self._update_scrollbars()
         self.viewport().update()
         self.zoomChanged.emit(percent)
+        self.viewChanged.emit()
 
     def refresh(self) -> None:
         self._update_scrollbars()
         self.viewport().update()
+        self.viewChanged.emit()
 
     # ------------------------------------------------------------------ geometry
     @property
@@ -361,6 +365,7 @@ class GridWidget(QAbstractScrollArea):
         hs.setValue(self.left_col)
         vs.blockSignals(False)
         hs.blockSignals(False)
+        self.viewChanged.emit()
 
     def _on_vscroll(self, v: int) -> None:
         self.top_row = max(0, min(v, MAX_ROWS - 1))
@@ -369,6 +374,7 @@ class GridWidget(QAbstractScrollArea):
         if v >= self.verticalScrollBar().maximum() - 2:
             self._update_scrollbars()
         self.viewport().update()
+        self.viewChanged.emit()
 
     def _on_hscroll(self, v: int) -> None:
         self.left_col = max(0, min(v, MAX_COLS - 1))
@@ -377,6 +383,7 @@ class GridWidget(QAbstractScrollArea):
         if v >= self.horizontalScrollBar().maximum() - 2:
             self._update_scrollbars()
         self.viewport().update()
+        self.viewChanged.emit()
 
     def scroll_to(self, r: int, c: int) -> None:
         """Scroll the minimum amount needed to make cell (r, c) fully visible."""
@@ -945,6 +952,7 @@ class GridWidget(QAbstractScrollArea):
     def resizeEvent(self, e) -> None:
         super().resizeEvent(e)
         self._update_scrollbars()
+        self.viewChanged.emit()
 
     def keyPressEvent(self, e: QKeyEvent) -> None:
         k, mods = e.key(), e.modifiers()
@@ -1279,6 +1287,18 @@ class GridWidget(QAbstractScrollArea):
         if dx:
             cols = -int(dx / 120 * 2) or (-1 if dx > 0 else 1)
             self.horizontalScrollBar().setValue(max(0, self.left_col + cols))
+
+    def viewportEvent(self, e) -> bool:
+        if e.type() == QEvent.ToolTip:
+            hit = self.hit_test(e.pos())
+            cell = self.sheet.get(hit.row, hit.col) if hit.area == "cell" else None
+            if cell is not None and cell.note:
+                QToolTip.showText(e.globalPos(), f"{cell_name(hit.row, hit.col)}\n{cell.note}", self.viewport())
+            else:
+                QToolTip.hideText()
+                e.ignore()
+            return True
+        return super().viewportEvent(e)
 
     def event(self, e) -> bool:
         # let Tab reach keyPressEvent instead of moving focus between widgets

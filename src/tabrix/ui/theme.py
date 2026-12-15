@@ -253,7 +253,7 @@ QCheckBox::indicator, QRadioButton::indicator {{ width: 14px; height: 14px; }}
 #StatusPill[status="invalid"] {{ color: {t.danger}; font-weight: 600; }}
 #StatusPill[status="missing"] {{ color: {t.text_muted}; font-weight: 600; }}
 #Banner {{ background: {t.accent_soft}; border: 1px solid {t.border}; border-radius: 6px; }}
-#WarningBanner {{ background: {'#3A2F1A' if t.dark else '#FFF6E0'}; border: 1px solid {t.warning}; border-radius: 6px; }}
+#WarningBanner {{ background: {'#3A2F1A' if t.dark else '#FFF6E0'}; border: 1px solid {t.warning}; border-radius: 6px; padding: 8px 10px; }}
 
 /* ---------- AI panel ---------- */
 #AIPanel {{ background: {t.surface}; border-left: 1px solid {t.border}; }}

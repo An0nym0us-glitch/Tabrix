@@ -92,6 +92,9 @@ class HomeTab:
         for label, code in NUMBER_FORMATS:
             self.numfmt_box.addItem(label, code)
         self.numfmt_box.activated.connect(lambda i: c.set_number_format(self.numfmt_box.itemData(i)))
+        self.numfmt_box.addItem("More Number Formats…", "__more__")
+        self.numfmt_box.activated.disconnect()
+        self.numfmt_box.activated.connect(self._numfmt_activated)
         g.add_row([self.numfmt_box], rows=2)
         g.add_row([small_button(c.currency), small_button(c.percent), small_button(c.comma),
                    small_button(c.dec_more), small_button(c.dec_less)], rows=2)
@@ -117,6 +120,8 @@ class HomeTab:
         fmt.addSection("Organize Sheets")
         fmt.addAction("Rename Sheet", lambda: win.rename_sheet(win.sheet_index))
         fmt.addAction("Tab Color…", lambda: win.tab_color(win.sheet_index))
+        fmt.addSeparator()
+        fmt.addAction(win.feat.format_cells)
         g.add_large(menu_button("Insert", "square-plus", ins, large=True))
         g.add_large(menu_button("Delete", "trash-2", dele, large=True))
         g.add_large(menu_button("Format", "table", fmt, large=True))
@@ -143,8 +148,25 @@ class HomeTab:
         sort_menu = QMenu(win)
         sort_menu.addAction(c.sort_az)
         sort_menu.addAction(c.sort_za)
-        self.sort_menu = sort_menu   # Custom Sort / Filter are added when those dialogs exist
-        g.add_large(menu_button("Sort", "arrow-down-a-z", sort_menu, large=True))
+        sort_menu.addAction(win.feat.custom_sort)
+        sort_menu.addSeparator()
+        sort_menu.addAction(win.feat.filter)
+        sort_menu.addAction(win.feat.clear_filter)
+        sort_menu.addAction(win.feat.reapply)
+        self.sort_menu = sort_menu
+        g.add_large(menu_button("Sort & Filter", "arrow-down-a-z", sort_menu, large=True))
+        find_menu = QMenu(win)
+        for a in (win.feat.find, win.feat.replace, win.feat.goto):
+            find_menu.addAction(a)
+        g.add_large(menu_button("Find & Select", "search", find_menu, large=True))
+
+    def _numfmt_activated(self, i: int) -> None:
+        code = self.numfmt_box.itemData(i)
+        if code == "__more__":
+            self.win.feat.format_cells.trigger()
+            self.sync()
+        elif code:
+            self.cmds.set_number_format(code)
 
     # ------------------------------------------------------------------ colour buttons
     def _fill_chosen(self, color) -> None:
@@ -186,8 +208,8 @@ class HomeTab:
         else:
             ci = self.numfmt_box.findText("Custom", Qt.MatchExactly)
             if ci < 0:
-                self.numfmt_box.addItem("Custom", code)
-                ci = self.numfmt_box.count() - 1
+                ci = self.numfmt_box.count() - 1          # before "More Number Formats…"
+                self.numfmt_box.insertItem(ci, "Custom", code)
             self.numfmt_box.setItemData(ci, code)
             self.numfmt_box.setItemData(ci, f"Custom format: {code}", Qt.ToolTipRole)
             self.numfmt_box.setCurrentIndex(ci)

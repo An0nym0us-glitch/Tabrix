@@ -39,6 +39,7 @@ DEFAULTS: dict[str, Any] = {
         "verify_checksums_on_import": True,
         "include_sheet_context": True,
         "max_context_cells": 400,
+        "panel_visible": False,
     },
 }
 

@@ -44,6 +44,8 @@ class RibbonGroup(QWidget):
 
     def add_small(self, widget: QWidget, rows: int = 3) -> QWidget:
         if self._column is None or self._rows_in_column >= rows:
+            if self._column is not None:
+                self._column.addStretch(1)   # keep the previous column top-aligned
             col = QVBoxLayout()
             col.setSpacing(1)
             col.setContentsMargins(0, 0, 0, 0)
@@ -165,8 +167,28 @@ class RibbonBar(QWidget):
 
 # --------------------------------------------------------------------------- buttons
 
+class LabeledToolButton(QToolButton):
+    """A tool button that keeps its own caption even when its action changes (enabled/checked/text)."""
+
+    label: Optional[str] = None
+
+    def actionEvent(self, e) -> None:
+        super().actionEvent(e)
+        if self.label is not None and self.text() != self.label:
+            self.setText(self.label)
+
+
+def _two_lines(text: str) -> str:
+    """Excel-style two-line caption for long large-button labels."""
+    if len(text) <= 9 or " " not in text:
+        return text
+    words = text.split(" ")
+    best = min(range(1, len(words)), key=lambda i: abs(len(" ".join(words[:i])) - len(" ".join(words[i:]))))
+    return " ".join(words[:best]) + "\n" + " ".join(words[best:])
+
+
 def large_button(action: QAction, text: Optional[str] = None, menu: Optional[QMenu] = None) -> QToolButton:
-    b = QToolButton()
+    b = LabeledToolButton()
     b.setDefaultAction(action)
     b.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
     b.setIconSize(LARGE_ICON)
@@ -174,8 +196,8 @@ def large_button(action: QAction, text: Optional[str] = None, menu: Optional[QMe
     b.setMaximumWidth(86)
     b.setFixedHeight(GROUP_HEIGHT - 2)
     b.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
-    if text:
-        b.setText(text)
+    b.label = _two_lines((text or action.text()).replace("…", "").replace("&", "&&"))
+    b.setText(b.label)
     if menu is not None:
         b.setMenu(menu)
         b.setPopupMode(QToolButton.MenuButtonPopup if action.isCheckable() or action.data() == "split"
@@ -198,7 +220,8 @@ def small_button(action: QAction, show_text: bool = False, menu: Optional[QMenu]
 
 def menu_button(text: str, icon_name: str, menu: QMenu, large: bool = False) -> QToolButton:
     b = QToolButton()
-    b.setText(text)
+    text = text.replace("&", "&&")
+    b.setText(_two_lines(text) if large else text)
     b.setProperty("tabrixIcon", icon_name)
     b.setIcon(icon(icon_name))
     b.setMenu(menu)

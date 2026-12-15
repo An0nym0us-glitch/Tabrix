@@ -22,6 +22,8 @@ from tabrix.engine.sheet import DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT, Cell, She
 from tabrix.engine.style import DEFAULT_STYLE, BorderSide, CellStyle, intern_style
 from tabrix.engine.workbook import Workbook
 
+from .xlsx_charts import read_chart, write_chart
+
 log = logging.getLogger(__name__)
 
 # Default Office theme colours (lt1, dk1, lt2, dk2, accent1..6, hlink, folHlink) — index order used by SpreadsheetML.
@@ -235,7 +237,16 @@ def read_xlsx(path: Path) -> tuple[Workbook, list[str]]:
                 sheet.autofilter = parse_range(ws.auto_filter.ref)
             except ValueError:
                 pass
-        skipped_charts += len(getattr(ws, "_charts", []))
+        for ox in getattr(ws, "_charts", []):
+            try:
+                ch = read_chart(ox, sheet, sheet.col_width, sheet.row_height)
+            except Exception as exc:  # unusual chart XML must never block opening the file
+                log.info("Chart not imported: %s", exc)
+                ch = None
+            if ch is None:
+                skipped_charts += 1
+            else:
+                sheet.charts.append(ch)
         wb.sheets.append(sheet)
 
     if cached_src is not None:
@@ -248,7 +259,8 @@ def read_xlsx(path: Path) -> tuple[Workbook, list[str]]:
     if any(s.merged for s in wb.sheets):
         warnings.append("Merged cells are preserved when saving but are displayed unmerged in this version.")
     if skipped_charts:
-        warnings.append(f"{skipped_charts} chart(s) in this file are not supported yet and will not be kept on save.")
+        warnings.append(f"{skipped_charts} chart(s) in this file use features TABRIX does not support yet "
+                        "(such as data on other sheets or combination charts) and will not be kept on save.")
     if path.suffix.lower() == ".xlsm":
         warnings.append("Macros (VBA) are not supported. Saving will create a macro-free .xlsx file.")
     if src.defined_names:
@@ -345,6 +357,12 @@ def write_xlsx(wb: Workbook, path: Path) -> list[str]:
             ws.sheet_properties.tabColor = _ox_color(sheet.tab_color)
         if sheet.autofilter is not None:
             ws.auto_filter.ref = sheet.autofilter.to_a1()
+        for chart in sheet.charts:
+            try:
+                write_chart(ws, sheet, chart)
+            except Exception as exc:
+                log.warning("Could not save chart: %s", exc)
+                warnings.append(f"A chart on sheet '{sheet.name}' could not be saved: {exc}")
     tmp = path.with_name(path.name + ".tmp")
     out.save(tmp)
     tmp.replace(path)

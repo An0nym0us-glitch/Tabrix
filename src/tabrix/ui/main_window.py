@@ -13,7 +13,7 @@ from typing import Optional
 from PySide6.QtCore import QByteArray, Qt, QTimer
 from PySide6.QtGui import QAction, QCloseEvent, QGuiApplication, QIcon, QKeySequence
 from PySide6.QtWidgets import (QColorDialog, QFileDialog, QFrame, QHBoxLayout, QInputDialog, QLabel, QMainWindow,
-                               QMessageBox, QToolButton, QVBoxLayout, QWidget)
+                               QMenu, QMessageBox, QSplitter, QToolButton, QVBoxLayout, QWidget)
 
 from tabrix import APP_NAME
 from tabrix.engine.address import CellRange, cell_name, parse_range
@@ -22,13 +22,20 @@ from tabrix.engine.document import Document, FormulaSyntaxError
 from tabrix.engine.workbook import Workbook, WorkbookError
 from tabrix.fileio.registry import FileFormatError, open_document, open_filter, save_document, save_filter
 
+from tabrix.ai.assistant import AssistantService
+from tabrix.engine.formula.functions import function_names
+
+from .ai_panel import AIPanel
+from .charts import ChartLayer
 from .commands import SheetCommands
+from .features import Features
 from .formula_bar import FormulaBar
 from .grid.grid_widget import GridWidget
 from .grid.selection import Selection
 from .icons import icon, logo_pixmap, retint, set_icon_colors
 from .ribbon.home_tab import HomeTab
 from .ribbon.ribbon import RibbonBar
+from .ribbon.tabs import build_tabs
 from .sheet_tabs import SheetTabs
 from .status_bar import StatusBar
 from .theme import apply_theme, resolve_theme
@@ -145,7 +152,10 @@ class MainWindow(QMainWindow):
         self.work_area.setSpacing(0)
         self.grid = GridWidget(self.doc, self.current_sheet)
         self.grid.enter_moves = self.config.get("spreadsheet.enter_moves", "down")
-        self.work_area.addWidget(self.grid, 1)
+        self.splitter = QSplitter(Qt.Horizontal)
+        self.splitter.setChildrenCollapsible(False)
+        self.splitter.addWidget(self.grid)
+        self.work_area.addWidget(self.splitter, 1)
         root.addLayout(self.work_area, 1)
         self.sheet_tabs = SheetTabs()
         root.addWidget(self.sheet_tabs)
@@ -177,32 +187,115 @@ class MainWindow(QMainWindow):
 
     def _build_ribbon(self) -> None:
         self.cmds = SheetCommands(self)
+        self.feat = Features(self)
         self.ribbon = RibbonBar()
         self.ribbon.fileRequested.connect(self._file_menu)
         self.home_tab = HomeTab(self.ribbon, self, self.cmds)
+        build_tabs(self.ribbon, self, self.cmds, self.feat)
+        for act in (self.feat.ai_panel, self.feat.settings):
+            b = QToolButton()
+            b.setDefaultAction(act)
+            b.setAutoRaise(True)
+            b.setToolButtonStyle(Qt.ToolButtonTextBesideIcon if act is self.feat.ai_panel else Qt.ToolButtonIconOnly)
+            self.ribbon.right_area.addWidget(b)
         self.ribbon.set_collapsed(bool(self.config.get("appearance.ribbon_collapsed", False)))
         self.ribbon_slot.addWidget(self.ribbon)
         self.act_toggle_ribbon = self._action("Collapse Ribbon", None, self._toggle_ribbon, QKeySequence("Ctrl+F1"))
         self.grid.contextMenuRequested.connect(self.cmds.show_context_menu)
         self.grid.selectionFinished.connect(self.cmds.finish_format_painter)
         self.grid.escapePressed.connect(self.cmds.cancel_format_painter)
+        self.grid.filterButtonClicked.connect(self.feat.show_filter_popup)
+        # floating charts
+        self.chart_layer = ChartLayer(self.grid, lambda: self.doc, self._on_undo_changed)
+        self.grid.viewChanged.connect(self.chart_layer.sync)
+        # AI assistant
+        cfg = self.config
+        self.assistant = AssistantService(self.ctx.models, lambda: cfg.get("ai.active_edition", "lite"),
+                                          lambda ed: cfg.get(f"ai.selected.{ed}"), function_names)
+        self.ai_panel = AIPanel(self, self.assistant)
+        self.ai_panel.closeRequested.connect(lambda: self.show_ai_panel(False))
+        self.ai_panel.settingsRequested.connect(lambda: self.open_settings("AI Models"))
+        self.ai_panel.statusChanged.connect(self.status.set_ai_status)
+        self.status.aiClicked.connect(self.toggle_ai_panel)
+        self.splitter.addWidget(self.ai_panel)
+        self.splitter.setStretchFactor(0, 1)
+        self.splitter.setStretchFactor(1, 0)
+        self.ai_panel.refresh_status()
+        self.show_ai_panel(bool(cfg.get("ai.panel_visible", False)))
+        self.formula_bar.setVisible(bool(cfg.get("appearance.show_formula_bar", True)))
+        self.status.setVisible(bool(cfg.get("appearance.show_status_bar", True)))
+
+    # ------------------------------------------------------------------ AI panel / settings
+    def show_ai_panel(self, visible: bool) -> None:
+        self.ai_panel.setVisible(visible)
+        if visible:
+            total = max(800, self.splitter.width())
+            self.splitter.setSizes([total - 380, 380])
+            self.ai_panel.refresh_status()
+            self.ai_panel.input.setFocus()
+        else:
+            self.grid.setFocus()
+        self.feat.ai_panel.setChecked(visible)
+        self.config.set("ai.panel_visible", visible)
+
+    def toggle_ai_panel(self) -> None:
+        self.show_ai_panel(not self.ai_panel.isVisible())
+
+    def open_settings(self, page: str = "General") -> None:
+        from .settings import SettingsDialog
+        dlg = SettingsDialog(self.ctx, self, page)
+        dlg.ai_page.unload_hook = self.assistant.unload
+        dlg.settingChanged.connect(self._on_setting_changed)
+        dlg.modelsChanged.connect(self.ai_panel.refresh_status)
+        dlg.exec()
+        self.ai_panel.refresh_status()
+
+    def _on_setting_changed(self, key: str) -> None:
+        cfg = self.config
+        if key == "appearance.theme":
+            self.apply_theme(cfg.get("appearance.theme", "light"))
+        elif key == "spreadsheet.enter_moves":
+            self.grid.enter_moves = cfg.get("spreadsheet.enter_moves", "down")
+        elif key == "appearance.show_formula_bar":
+            self.formula_bar.setVisible(bool(cfg.get(key, True)))
+        elif key == "appearance.show_status_bar":
+            self.status.setVisible(bool(cfg.get(key, True)))
+        elif key in ("ai.active_edition", "ai.models_dir"):
+            self.assistant.unload()
+            self.ai_panel.refresh_status()
+        self.feat.sync()
+
+    def set_theme_setting(self, name: str) -> None:
+        self.config.set("appearance.theme", name)
+        self.config.save()
+        self.apply_theme(name)
+        self.feat.sync()
 
     def _toggle_ribbon(self) -> None:
         self.ribbon.set_collapsed(not self.ribbon.collapsed)
         self.config.set("appearance.ribbon_collapsed", self.ribbon.collapsed)
 
     def _file_menu(self) -> None:
-        from PySide6.QtWidgets import QMenu
         m = QMenu(self)
-        for a in (self.act_new, self.act_open, self.act_save, self.act_save_as):
+        for a in (self.act_new, self.act_open):
             m.addAction(a)
-        recent = [p for p in self.config.get("general.recent_files", []) if p]
+        limit = int(self.config.get("general.max_recent_files", 10))
+        recent = [p for p in self.config.get("general.recent_files", []) if p][:limit]
         rm = m.addMenu("Open Recent")
         rm.setEnabled(bool(recent))
         for p in recent:
             rm.addAction(Path(p).name, lambda path=p: self.open_path(Path(path))).setToolTip(p)
+        rm.setToolTipsVisible(True)
         m.addSeparator()
-        m.addAction("Close", self.close)
+        for a in (self.act_save, self.act_save_as):
+            m.addAction(a)
+        m.addAction(self.feat.import_csv)
+        m.addSeparator()
+        m.addAction(self.feat.settings)
+        m.addAction(self.feat.ai_models)
+        m.addSeparator()
+        m.addAction("About TABRIX", lambda: self.open_settings("About TABRIX"))
+        m.addAction("Exit", self.close)
         m.exec(self.ribbon.file_btn.mapToGlobal(self.ribbon.file_btn.rect().bottomLeft()))
 
     def _apply_default_font(self) -> None:
@@ -228,11 +321,14 @@ class MainWindow(QMainWindow):
         if hasattr(self, "home_tab"):
             self.home_tab.retint()
         self.grid.set_theme(theme)
+        if hasattr(self, "chart_layer"):
+            self.chart_layer.sync()
 
     # ------------------------------------------------------------------ helpers
     @property
     def current_sheet(self):
-        return self.doc.wb.sheets[self.sheet_index]
+        sheets = self.doc.wb.sheets
+        return sheets[min(self.sheet_index, len(sheets) - 1)]
 
     def _refresh_all(self) -> None:
         sheets = self.doc.wb.sheets
@@ -259,6 +355,9 @@ class MainWindow(QMainWindow):
         self.act_redo.setToolTip(f"Redo {u.redo_label} (Ctrl+Y)" if u.can_redo else "Redo (Ctrl+Y)")
         self._update_title()
         self.grid.viewport().update()
+        if hasattr(self, "chart_layer"):
+            self.chart_layer.sync()
+            self.feat.sync()
 
     def _on_selection(self) -> None:
         r, c = self.grid.sel.active
@@ -272,6 +371,7 @@ class MainWindow(QMainWindow):
         if hasattr(self, "cmds"):
             self.cmds.sync()
             self.home_tab.sync()
+            self.feat.sync()
         circ = [self.doc.wb.describe_key(k) for k in sorted(self.doc.wb.circular_cells)]
         self.status.message.setText(f"Circular References: {circ[0]}" if circ else "")
 
@@ -540,6 +640,9 @@ class MainWindow(QMainWindow):
             return
         self.config.set("general.window_geometry", bytes(self.saveGeometry().toBase64()).decode())
         self.config.save()
+        if self.ai_panel._cancel is not None:
+            self.ai_panel._cancel.cancel()
+        self.assistant.unload()
         e.accept()
 
     def show_formula_error(self, exc: FormulaSyntaxError) -> None:

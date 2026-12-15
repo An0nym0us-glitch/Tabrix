@@ -12,6 +12,7 @@ from typing import Any, Callable, Iterable, Optional
 
 from . import refs
 from .address import MAX_COLS, MAX_ROWS, CellRange
+from .chart import Chart, _chart_ids
 from .clipboard import ClipData, copy_range, parse_tsv, plan_paste
 from .commands import CellsChange, Snapshot, UndoStack
 from .find import FindOptions, iter_replacements
@@ -383,6 +384,18 @@ class Document:
             sheet.col_widths = shift_map(sheet.col_widths)
             sheet.hidden_cols = shift_set(sheet.hidden_cols)
         sheet.autofilter = None if sheet.autofilter is None else self._shift_range(sheet.autofilter, axis, at, count)
+        charts = []
+        for ch in sheet.charts:
+            src = self._shift_range(ch.source, axis, at, count)
+            if src is None:
+                continue  # its data was deleted
+            ar, ac = ch.anchor
+            if axis == "row" and ar >= at:
+                ar = max(at, ar + count)
+            elif axis == "col" and ac >= at:
+                ac = max(at, ac + count)
+            charts.append(ch.with_(source=src, anchor=(ar, ac)))
+        sheet.charts = charts
         if sheet.autofilter is None:
             sheet.filter_criteria.clear()
         shifter = refs.shift_rows if axis == "row" else refs.shift_cols
@@ -495,8 +508,32 @@ class Document:
             new = Sheet(name, {k: v.copy() for k, v in sheet.cells.items()}, dict(sheet.col_widths),
                         dict(sheet.row_heights), set(sheet.hidden_rows), set(sheet.hidden_cols), sheet.show_gridlines,
                         sheet.tab_color)
+            new.charts = [ch.with_(id=next(_chart_ids)) for ch in sheet.charts]
             return self.wb.add_sheet(index=self.wb.sheets.index(sheet) + 1, sheet=new)
         return self._snapshot("Duplicate Sheet", act)
+
+    # ------------------------------------------------------------------ charts
+    def add_chart(self, sheet: Sheet, chart: Chart) -> Chart:
+        self._snapshot("Insert Chart", lambda: sheet.charts.append(chart))
+        return chart
+
+    def update_chart(self, sheet: Sheet, chart_id: int, label: str = "Chart", **changes) -> Optional[Chart]:
+        for i, ch in enumerate(sheet.charts):
+            if ch.id == chart_id:
+                new = ch.with_(**changes)
+                if new == ch:
+                    return ch
+
+                def act(i=i, new=new):
+                    sheet.charts[i] = new
+                self._snapshot(label, act)
+                return new
+        return None
+
+    def remove_chart(self, sheet: Sheet, chart_id: int) -> None:
+        if any(ch.id == chart_id for ch in sheet.charts):
+            self._snapshot("Delete Chart",
+                           lambda: setattr(sheet, "charts", [c for c in sheet.charts if c.id != chart_id]))
 
     def set_sheet_option(self, sheet: Sheet, label: str, **attrs) -> None:
         self._snapshot(label, lambda: [setattr(sheet, k, v) for k, v in attrs.items()])

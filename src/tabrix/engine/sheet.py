@@ -60,6 +60,7 @@ class Sheet:
     autofilter: Optional[CellRange] = None
     filter_criteria: dict[int, set] = field(default_factory=dict)  # column -> allowed display values
     merged: list[CellRange] = field(default_factory=list)  # preserved from files; rendering is pending
+    charts: list = field(default_factory=list)             # list[tabrix.engine.chart.Chart]
     id: int = field(default_factory=lambda: next(_sheet_ids))
 
     # ------------------------------------------------------------------ cells

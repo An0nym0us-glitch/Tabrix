@@ -53,6 +53,7 @@ def _snapshot_sheet(s: Sheet) -> dict:
         "hidden_rows": set(s.hidden_rows), "hidden_cols": set(s.hidden_cols), "merged": list(s.merged),
         "autofilter": s.autofilter, "filter_criteria": {k: set(v) for k, v in s.filter_criteria.items()},
         "show_gridlines": s.show_gridlines, "tab_color": s.tab_color, "name": s.name,
+        "charts": list(s.charts),
     }
 
 
@@ -68,6 +69,7 @@ def _restore_sheet(s: Sheet, snap: dict) -> None:
     s.show_gridlines = snap["show_gridlines"]
     s.tab_color = snap["tab_color"]
     s.name = snap["name"]
+    s.charts = list(snap["charts"])
 
 
 class Snapshot(Command):
